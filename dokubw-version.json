@@ -1,9 +1,10 @@
 {
-  "version": "1.3.12",
+  "version": "1.3.13",
   "notes": [
-    "Behoben: DokuBW verlangte ploetzlich einen API-Key und konnte keine Express-Bauakten mehr erstellen - die Claude-App hat ihre Dateien am 09.11. verlegt, DokuBW findet sie jetzt wieder (und sucht kuenftig selbst nach, falls sie noch einmal umzieht).",
-    "Aus 1.3.11: Objektbogen MM: 'HV IN = UeP' auf der Pegelkarte wird zuverlaessiger erkannt (auch 'Hvin=UP' ohne Ue-Punkte, beide Lesedurchgaenge zaehlen) - die UeP-Zeile fuellt sich von selbst.",
-    "Aus 1.3.11: WhatsApp-Suche holt aeltere Nachrichten vom Handy nach ('aeltere Nachrichten abrufen') - Eintraege vor Ende September wurden vorher nicht gefunden."
+    "AP-Liste: lange Standortnamen werden umbrochen statt abgeschnitten, die Spalte mit den WLAN-Kanaelen ist weg.",
+    "Bauakten-ZIP: Handy-Fotos werden verkleinert hineingepackt (die Fotos im Ordner bleiben) - vorher lehnte Outlook zu grosse ZIPs ab.",
+    "WhatsApp-Suche merkt sich den gelesenen Verlauf: danach meist ca. 10 s statt 1-2 Minuten. Bei Tippfehlern in der Adresse (z. B. 'Buchleuthenstr.' statt 'Aeussere Buchleutenstr.') kommt ein Vorschlag zum Bestaetigen.",
+    "Aus 1.3.12: Behoben: DokuBW verlangte ploetzlich einen API-Key und konnte keine Express-Bauakten mehr erstellen - die Claude-App hat ihre Dateien am 09.11. verlegt, DokuBW findet sie jetzt wieder (und sucht kuenftig selbst nach, falls sie noch einmal umzieht)."
   ],
-  "exeUrl": "https://github.com/Schmenkman/kss-app-releases/releases/download/dokubw-v1.3.12/DokuBW.exe"
+  "exeUrl": "https://github.com/Schmenkman/kss-app-releases/releases/download/dokubw-v1.3.13/DokuBW.exe"
 }
