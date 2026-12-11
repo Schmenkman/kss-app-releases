@@ -14,8 +14,40 @@ object Geocoding {
 
     fun photonSearchUrl(q: String, bias: LatLon?, limit: Int = 10): String {
         val sb = StringBuilder("$PHOTON/api/?q=").append(enc(q)).append("&lang=de&limit=").append(limit)
-        if (bias != null) sb.append(String.format(Locale.ROOT, "&lat=%.5f&lon=%.5f&location_bias_scale=0.4", bias.lat, bias.lon))
+        // Naehe staerker gewichten (kleiner = staerker; zoom 12 = Umkreis von etwa einer Stadt)
+        if (bias != null) sb.append(String.format(Locale.ROOT, "&lat=%.5f&lon=%.5f&location_bias_scale=0.1&zoom=12", bias.lat, bias.lon))
         return sb.toString()
+    }
+
+    /** Nur im Umkreis (etwa 80 km) suchen – fuer "McDonald's", "Aral", "Bauhaus" in der Naehe. */
+    fun photonNearbyUrl(q: String, p: LatLon, limit: Int = 15): String = String.format(
+        Locale.ROOT, "%s/api/?q=%s&lang=de&limit=%d&lat=%.5f&lon=%.5f&bbox=%.4f,%.4f,%.4f,%.4f",
+        PHOTON, enc(q), limit, p.lat, p.lon, p.lon - 1.1, p.lat - 0.72, p.lon + 1.1, p.lat + 0.72,
+    )
+
+    private fun words(s: String): List<String> = norm(s).split(' ').filter { it.length >= 3 && it.any(Char::isLetter) }
+
+    /**
+     * Treffer nach Naehe ordnen: Was alle Suchwoerter enthaelt und in der Naehe liegt, kommt zuerst
+     * (naechstes zuerst) – "McDonald's" zeigt die Filialen um einen herum, nicht eine im Ausland.
+     * Steht im Suchtext ein Ort, der nur bei fernen Treffern passt ("Hauptstraße 5 Hamburg"), bleiben
+     * die nahen Treffer ohne diesen Ort dahinter.
+     */
+    fun rankNearby(query: String, nearby: List<Place>, global: List<Place>, here: LatLon?): List<Place> {
+        val w = words(query)
+        fun full(p: Place): Boolean {
+            val hay = " " + norm(listOfNotNull(p.name, p.address, p.street, p.city, p.postcode).joinToString(" ")) + " "
+            return w.all { hay.contains(it) }
+        }
+        val pc = Regex("(?<!\\d)\\d{5}(?!\\d)").find(query)?.value
+        fun pcOk(p: Place) = pc == null || p.postcode == pc || p.address.contains(pc)
+        fun dist(p: Place) = if (here == null) 0.0 else Geo.distance(here, p.pos)
+        val all = dedupe(nearby + global)
+        val good = all.filter { full(it) && pcOk(it) }
+        val near = good.filter { here != null && dist(it) < 100_000.0 }.sortedBy { dist(it) }
+        val far = good.filter { it !in near }.sortedBy { dist(it) }
+        val rest = all.filter { it !in good }.sortedBy { if (dist(it) < 100_000.0) 0 else 1 }
+        return near + far + rest
     }
 
     fun photonReverseUrl(p: LatLon): String = String.format(Locale.ROOT, "%s/reverse?lat=%.6f&lon=%.6f&lang=de&limit=1", PHOTON, p.lat, p.lon)

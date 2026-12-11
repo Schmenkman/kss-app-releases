@@ -63,11 +63,20 @@ class Services(private val ctx: Context, private val prefs: Prefs) {
         val tt = if (wantTomTom) async { tomtomGeocode(q, key, bias) } else null
         var osm: List<Place> = emptyList()
         var osmFailed: Exception? = null
+        // Zusaetzlich nur im Umkreis suchen: Geschaefte/Ketten ("McDonald's") sonst teils im Ausland
+        val nearby = if (bias != null) async {
+            try {
+                Geocoding.parsePhoton(Http.get(Geocoding.photonNearbyUrl(q, bias), 10_000))
+            } catch (e: Exception) {
+                emptyList()
+            }
+        } else null
         try {
             osm = Geocoding.parsePhoton(Http.get(Geocoding.photonSearchUrl(q, bias), 10_000))
         } catch (e: Exception) {
             Log.w(TAG, "Photon: ${e.message}")
         }
+        osm = Geocoding.rankNearby(q, nearby?.await() ?: emptyList(), osm, bias)
         if (osm.isEmpty()) {
             try {
                 osm = Geocoding.dedupe(Geocoding.parseNominatim(Http.get(Geocoding.nominatimSearchUrl(q), 12_000)))

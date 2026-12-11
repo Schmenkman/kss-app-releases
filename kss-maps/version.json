@@ -1,6 +1,7 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "notes": [
+    "Suche ab dem eigenen Standort: Geschäfte und Ketten („McDonald’s“, „Aral“) und Adressen ohne Ort zeigen zuerst die Treffer in der Nähe, nächster zuerst – nicht mehr irgendwo im Ausland. Mit Ort oder Postleitzahl im Suchtext gilt dieser",
     "Spracheingabe während der Fahrt: „Navigiere zu …“ (Handy-Mikrofon oder „Ok Google“ in Android Auto) übernimmt das neue Ziel und fährt gleich los – bisher wurde es während einer laufenden Navigation ignoriert",
     "Abbiege-Kachel oben links: Text wird ganz ausgeschrieben (Ausfahrt und Richtung) statt mit „…“ gekürzt; in Android Auto gibt es zusätzlich kürzere Fassungen, die Ausfahrt-Nummer und Ziel immer behalten",
     "„Kunde anrufen?“ kommt jetzt 30 Minuten vor der Ankunft (einstellbar unter Einstellungen → Termine & Kunden; steht im Terminzusatz mehr, gilt das)",
@@ -38,5 +39,5 @@
     "Android Auto: „Termine“ und „Kunde“ in der Leiste; die letzten Ziele sind jetzt unter „Mehr“ und in der Suche",
     "Neu: Startpunkt direkt in der Suche – oben „Von … ändern ›“ antippen, dann das Ziel"
   ],
-  "apkUrl": "https://github.com/Schmenkman/kss-app-releases/releases/download/kssmaps-v1.4.7/kss-maps.apk"
+  "apkUrl": "https://github.com/Schmenkman/kss-app-releases/releases/download/kssmaps-v1.4.8/kss-maps.apk"
 }
