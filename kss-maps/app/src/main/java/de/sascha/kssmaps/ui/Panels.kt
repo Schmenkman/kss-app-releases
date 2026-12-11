@@ -271,7 +271,10 @@ class SearchPanel(host: PanelHost) : Panel(host, fullScreen = true) {
                 if (pick && res.isNotEmpty()) {
                     autoPick = false
                     host.toast("${res[0].name}${if (res[0].address.isNotBlank()) ", " + res[0].address else ""}")
-                    choose(res[0])
+                    if (target == Target.DESTINATION) {
+                        hide()
+                        host.engine.setDestination(res[0], autoStart = true)
+                    } else choose(res[0])
                     return@launch
                 }
                 for (p in res) content.addView(row(p.name, p.address, if (p.houseNumber != null) "🏠" else "📍", onClick = { choose(p) }))

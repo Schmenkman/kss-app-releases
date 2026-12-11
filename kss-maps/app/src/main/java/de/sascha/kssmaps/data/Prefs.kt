@@ -83,6 +83,10 @@ class Prefs(ctx: Context) {
         get() = bool("avoid_ferries", false)
         set(v) = putBool("avoid_ferries", v)
     /** Bei Stau automatisch nach schnellerer Route suchen und anbieten. */
+    /** Anruf-Erinnerung so viele Minuten vor der Ankunft (Terminzusatz mit mehr Minuten gilt). */
+    var callReminderMin: Int
+        get() = int("call_reminder_min", 30)
+        set(v) = putInt("call_reminder_min", v)
     var trafficReroute: Boolean
         get() = bool("traffic_reroute", true)
         set(v) = putBool("traffic_reroute", v)

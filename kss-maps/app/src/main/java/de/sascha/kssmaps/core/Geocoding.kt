@@ -226,6 +226,23 @@ object Geocoding {
         return LatLon(lat, lon)
     }
 
+    /**
+     * Ziel aus einem Navigations-Link: geo:… (siehe [parseGeoUri]) oder google.navigation:q=…/ll=…
+     * (so schicken Google Assistant und andere Apps Ziele). Suchtext ohne "navigiere zu".
+     */
+    fun parseNavUri(uri: String): Pair<LatLon?, String?> {
+        val (p, q) = if (uri.startsWith("google.navigation:")) {
+            val body = uri.removePrefix("google.navigation:").removePrefix("//")
+            val params = body.split('&').associate { kv ->
+                kv.substringBefore('=') to java.net.URLDecoder.decode(kv.substringAfter('=', ""), "UTF-8")
+            }
+            val ll = (params["ll"] ?: params["q"])?.let { parseCoordinates(it) }
+            Pair(ll, params["q"]?.takeIf { ll == null })
+        } else parseGeoUri(uri)
+        val text = q?.substringBefore("(")?.trim()?.ifBlank { null }?.let { VoiceQuery.clean(it).query.ifBlank { it } }
+        return Pair(p, text)
+    }
+
     /** geo:48.1,11.5?q=Adresse  ->  Koordinate und/oder Suchtext. */
     fun parseGeoUri(uri: String): Pair<LatLon?, String?> {
         val body = uri.removePrefix("geo:")

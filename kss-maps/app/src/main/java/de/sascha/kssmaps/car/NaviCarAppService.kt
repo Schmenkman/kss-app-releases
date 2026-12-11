@@ -97,7 +97,15 @@ open class NaviSession : Session(), NavEngine.Listener {
     private fun handleNavigateIntent(intent: Intent) {
         if (intent.action != CarContext.ACTION_NAVIGATE) return
         val data: Uri = intent.data ?: return
-        val (p, q) = Geocoding.parseGeoUri(data.toString())
+        val (p, q) = Geocoding.parseNavUri(data.toString())
+        android.util.Log.i("KSSMaps", "NAV_INTENT ${data.scheme} ziel=${p ?: q}")
+        if (p == null && q.isNullOrBlank()) return
+        // Neues Ziel waehrend der Fahrt: zurueck zur Karte, dort die neue Route (startet von selbst)
+        try {
+            carContext.getCarService(androidx.car.app.ScreenManager::class.java).popToRoot()
+        } catch (e: Exception) {
+            // schon oben
+        }
         engine.navigateTo(p, q)
     }
 

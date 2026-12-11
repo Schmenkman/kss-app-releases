@@ -73,6 +73,25 @@ object Instructions {
         return sb.toString()
     }
 
+    /**
+     * Kuerzere Fassungen fuer Android Auto (das Auto kuerzt zu lange Texte sonst mit "…" ab, dann
+     * fehlt z. B. die Ausfahrt). Laengste zuerst; alle behalten Ausfahrt-Nummer und Ziel.
+     */
+    fun carVariants(m: Maneuver): List<String> {
+        val full = text(m)
+        val compact = full.replace(" nehmen", "").replace(" Richtung ", " → ")
+            .replace(Regex("^(Rechts|Links|Scharf rechts|Scharf links|Leicht rechts|Leicht links) abbiegen auf "), "$1: ")
+        val toward = m.signToward?.split(',', ';', '/')?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+        val minimal = when (m.kind) {
+            ManeuverKind.EXIT_RIGHT, ManeuverKind.EXIT_LEFT ->
+                listOfNotNull("Ausfahrt" + exitLabel(m), toward?.let { "→ $it" }).joinToString(" ")
+            ManeuverKind.KEEP_LEFT, ManeuverKind.KEEP_RIGHT, ManeuverKind.RAMP_LEFT, ManeuverKind.RAMP_RIGHT, ManeuverKind.RAMP_STRAIGHT ->
+                listOfNotNull(m.signBranch ?: m.street, toward?.let { "→ $it" }).joinToString(" ").ifBlank { compact }
+            else -> m.street ?: compact
+        }
+        return listOf(full, compact, minimal).filter { it.isNotBlank() }.distinct()
+    }
+
     /** Kurztext fuer Banner und Android Auto. */
     fun text(m: Maneuver): String = when (m.kind) {
         ManeuverKind.DEPART -> "Losfahren" + onto(m)

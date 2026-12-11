@@ -89,7 +89,7 @@ class NavEngine(
 
     companion object {
         /** "Vorher anrufen" ohne Zeitangabe: so viele Minuten vor der Ankunft erinnern. */
-        const val CALL_BEFORE_DEFAULT_MIN = 15
+        const val CALL_BEFORE_DEFAULT_MIN = 30
         private const val TAG = "KSSMaps"
     }
 
@@ -463,7 +463,8 @@ class NavEngine(
     // Ziel & Routen
     // ---------------------------------------------------------------------------------------
 
-    fun setDestination(place: Place) {
+    /** autoStart: sobald die Route da ist, gleich losfahren (Spracheingabe, "Ok Google, navigiere zu …"). */
+    fun setDestination(place: Place, autoStart: Boolean = false) {
         if (mode == Mode.NAVIGATING) stopNavigation(keepDestination = false, silent = true)
         activeAppointment = null
         destination = place
@@ -473,6 +474,8 @@ class NavEngine(
         building = null
         prefs.addToHistory(place)
         mode = Mode.PREVIEW
+        origin = if (autoStart) null else origin
+        startWhenReady = autoStart
         computePreview()
         loadBuilding(place)
         changed()
@@ -809,6 +812,34 @@ class NavEngine(
         .filter { it.first.size >= 2 }
 
     /** Gleicher Weg? Stichproben der neuen Route liegen auf der alten. */
+    private var lastBetterOffer = -1_000_000_000L
+    private val declinedRoutes = ArrayList<Route>()
+
+    /** Faehrt a (ab hier) genau den Weg von b bis zum Ziel? Strenger als [sameRoute]: ganze Laenge, beide Richtungen. */
+    private fun identicalRoute(a: Route, b: Route, fromAlongB: Double): Boolean {
+        fun covers(x: Route, y: Route, fromY: Double): Boolean {
+            var d = 30.0
+            while (d < x.geometry.length - 30.0) {
+                val pr = y.geometry.projectNear(x.geometry.pointAt(d), 35.0) ?: return false
+                if (pr.along < fromY - 150.0) return false
+                d += 250.0
+            }
+            return true
+        }
+        val restB = b.geometry.length - fromAlongB
+        if (Math.abs(a.geometry.length - restB) > max(150.0, restB * 0.02)) return false
+        return covers(a, b, fromAlongB) && coversRest(b, fromAlongB, a)
+    }
+
+    private fun coversRest(b: Route, fromAlongB: Double, a: Route): Boolean {
+        var d = fromAlongB + 30.0
+        while (d < b.geometry.length - 30.0) {
+            if (a.geometry.projectNear(b.geometry.pointAt(d), 35.0) == null) return false
+            d += 250.0
+        }
+        return true
+    }
+
     private fun sameRoute(a: Route, b: Route, fromAlongB: Double = 0.0): Boolean {
         val len = minOf(a.geometry.length, 25_000.0)
         if (len < 100) return true
@@ -1154,9 +1185,11 @@ class NavEngine(
         if (!prefs.trafficReroute && !manual && r.source != RouteSource.TOMTOM) return
         val cands = annotate(services.routes(pts, heading, if (fuelStop == null) 1 else 0))
         if (cands.isEmpty() || mode != Mode.NAVIGATING || activeRoute !== r) return
-        // Ist die bisherige Route unter den Ergebnissen? Dann deren frische Daten uebernehmen.
+        // Ist die bisherige Route unter den Ergebnissen? Dann nur deren frische Verkehrsdaten
+        // uebernehmen – und nur, wenn sie wirklich denselben Weg bis zum Ziel faehrt (sonst wuerde die
+        // Route ohne Rueckfrage gewechselt).
         val same = cands.firstOrNull { sameRoute(it, r, st.along) }
-        if (same != null && same.source == RouteSource.TOMTOM) replaceActive(same)
+        if (same != null && same.source == RouteSource.TOMTOM && identicalRoute(same, r, st.along)) replaceActive(same)
         val remaining = same?.durationSec ?: r.remainingSec(st.along)
         if (!prefs.trafficReroute && !manual) return
         val best = cands.minByOrNull { it.durationSec } ?: return
@@ -1165,13 +1198,29 @@ class NavEngine(
             return
         }
         val saving = remaining - best.durationSec
-        if (saving >= max(180.0, remaining * 0.07)) {
+        // Nicht staendig fragen: nur bei deutlicher Ersparnis, hoechstens alle 15 Minuten, und eine
+        // abgelehnte bzw. unbeantwortete Alternative nicht erneut
+        val now = SystemClock.elapsedRealtime()
+        val declined = declinedRoutes.any { sameRoute(best, it) }
+        if (!manual && (declined || now - lastBetterOffer < 15 * 60_000L || betterRoute != null)) return
+        if (saving >= max(300.0, remaining * 0.10) || (manual && saving >= 120.0)) {
+            lastBetterOffer = now
+            if (declinedRoutes.size > 20) declinedRoutes.removeAt(0)
+            declinedRoutes.add(best) // gilt als abgelehnt, bis "Uebernehmen" getippt wird
             betterRoute = best
             betterRouteSavingSec = saving
             val min = (saving / 60).roundToInt()
             voice.say("Es gibt eine schnellere Route. Sie spart etwa $min Minuten.")
             alert(Alert("better-route", "Schnellere Route: −$min Min.", best.via, null, "Übernehmen") { acceptBetterRoute() })
             changed()
+            // Keine Antwort = nein: Hinweis nach einer Minute weg, die Route bleibt wie sie ist
+            scope.launch {
+                delay(60_000)
+                if (betterRoute === best) {
+                    betterRoute = null
+                    changed()
+                }
+            }
         } else if (manual) {
             voice.say("Keine schnellere Route gefunden.")
         }
@@ -1180,6 +1229,7 @@ class NavEngine(
     fun acceptBetterRoute() {
         val b = betterRoute ?: return
         betterRoute = null
+        declinedRoutes.remove(b)
         replaceActive(b)
         voice.say("Neue Route übernommen.")
     }
@@ -1379,7 +1429,8 @@ class NavEngine(
         val a = activeAppointment ?: return
         if (arrived || a.id in callReminded) return
         val c = a.contacts(ownNumbers).contacts.firstOrNull { it.callFirst } ?: return
-        val minutes = c.callBeforeMin ?: CALL_BEFORE_DEFAULT_MIN
+        // Einstellung (Standard 30 Min.); verlangt der Terminzusatz mehr, gilt das
+        val minutes = maxOf(prefs.callReminderMin, c.callBeforeMin ?: 0)
         if (st.remainingSec > minutes * 60.0) return
         callReminded.add(a.id)
         val digits = c.dial.firstOrNull() ?: return
@@ -1803,12 +1854,20 @@ class NavEngine(
         scope.launch {
             try {
                 if (target != null) {
-                    val rev = services.reverse(target)
+                    val rev = try {
+                        services.reverse(target)
+                    } catch (e: Exception) {
+                        null
+                    }
                     val place = rev?.copy(lat = target.lat, lon = target.lon) ?: Place(query ?: "Ziel", target.fmt(), target.lat, target.lon)
-                    setDestination(place)
+                    setDestination(place, autoStart = true)
                 } else if (!query.isNullOrBlank()) {
                     val res = services.search(query, position ?: prefs.lastPosition)
-                    res.firstOrNull()?.let { setDestination(it) } ?: run {
+                    res.firstOrNull()?.let {
+                        voice.say("Neues Ziel: ${it.name}.")
+                        setDestination(it, autoStart = true)
+                    } ?: run {
+                        voice.say("Für $query wurde nichts gefunden.")
                         message = "Nichts gefunden für \"$query\""
                         changed()
                     }

@@ -24,11 +24,12 @@ class ManeuverBanner(private val ctx: Context) {
     val view: LinearLayout = Ui.vbox(ctx)
     private val icon = ImageView(ctx)
     private val dist = Ui.text(ctx, "", 32f, Color.WHITE, bold = true)
-    private val street = Ui.text(ctx, "", 19f, Color.WHITE, bold = true, maxLines = 2)
+    // Ganz ausgeschrieben (Ausfahrt und Richtung muessen lesbar sein): kein "…", lange Texte etwas kleiner
+    private val street = Ui.text(ctx, "", 19f, Color.WHITE, bold = true)
     private val lanes = Ui.hbox(ctx)
     private val thenRow = Ui.hbox(ctx)
     private val thenIcon = ImageView(ctx)
-    private val thenText = Ui.text(ctx, "", 15f, Color.WHITE, maxLines = 1)
+    private val thenText = Ui.text(ctx, "", 15f, Color.WHITE)
     private var lastKey = ""
     /** Symbolgroesse in px (kleiner im Querformat). */
     private var iconPx = Ui.dp(ctx, 72)

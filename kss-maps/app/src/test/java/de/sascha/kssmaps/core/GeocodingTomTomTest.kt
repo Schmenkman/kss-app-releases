@@ -53,3 +53,16 @@ class GeocodingTomTomTest {
         assertEquals(1, m2.count { it.houseNumber == "7" })
     }
 }
+
+class NavUriTest {
+    @org.junit.Test
+    fun googleNavigationAndGeo() {
+        val (p1, q1) = Geocoding.parseNavUri("google.navigation:q=Marienplatz+1%2C+M%C3%BCnchen&mode=d")
+        org.junit.Assert.assertNull(p1)
+        org.junit.Assert.assertEquals("Marienplatz 1, München", q1)
+        val (p2, _) = Geocoding.parseNavUri("google.navigation:ll=48.137,11.575")
+        org.junit.Assert.assertEquals(48.137, p2!!.lat, 1e-9)
+        val (_, q3) = Geocoding.parseNavUri("geo:0,0?q=navigiere%20zu%20Lindenweg%207%20Freising")
+        org.junit.Assert.assertEquals("Lindenweg 7 Freising", q3)
+    }
+}

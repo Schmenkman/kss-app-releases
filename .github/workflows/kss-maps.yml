@@ -102,6 +102,7 @@ jobs:
         timeout-minutes: 20
         env:
           KSSMAPS_SNAPSHOT_CACHE: .osm-cache
+          KSSMAPS_SNAPSHOT_MAX_AGE_H: '72'
         run: python3 tools/fetch_enforcement.py app/src/main/assets/enforcement blitzer
 
       - name: Tankstellenliste laden (OpenStreetMap)
@@ -110,6 +111,7 @@ jobs:
         timeout-minutes: 8
         env:
           KSSMAPS_SNAPSHOT_CACHE: .osm-cache
+          KSSMAPS_SNAPSHOT_MAX_AGE_H: '72'
         run: python3 tools/fetch_enforcement.py app/src/main/assets/enforcement tankstellen
 
       - name: Wechselverkehrszeichen und Tempolimits nach Uhrzeit laden (OpenStreetMap)
@@ -118,6 +120,7 @@ jobs:
         timeout-minutes: 12
         env:
           KSSMAPS_SNAPSHOT_CACHE: .osm-cache
+          KSSMAPS_SNAPSHOT_MAX_AGE_H: '72'
         run: python3 tools/fetch_enforcement.py app/src/main/assets/enforcement tempo
 
       - name: Startbestand fuer die Testfahrt weitergeben

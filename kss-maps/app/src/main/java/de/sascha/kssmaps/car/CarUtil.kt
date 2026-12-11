@@ -131,7 +131,13 @@ object CarUtil {
         val type = carManeuverType(m)
         val mb = CarManeuver.Builder(type).setIcon(maneuverIcon(m))
         if (type == CarManeuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW) mb.setRoundaboutExitNumber(m.roundaboutExit)
-        val cue = if (m.kind == ManeuverKind.WAYPOINT && fuelStopName != null) "Tankstelle: $fuelStopName" else Instructions.text(m)
+        val cue = if (m.kind == ManeuverKind.WAYPOINT && fuelStopName != null) {
+            androidx.car.app.model.CarText.create("Tankstelle: $fuelStopName")
+        } else {
+            // Langtext und kuerzere Fassungen: das Auto nimmt die laengste, die ganz hineinpasst
+            val v = Instructions.carVariants(m)
+            androidx.car.app.model.CarText.Builder(v.first()).also { b -> v.drop(1).forEach { b.addVariant(it) } }.build()
+        }
         val sb = Step.Builder(cue).setManeuver(mb.build())
         m.street?.takeIf { it.isNotBlank() }?.let { sb.setRoad(it) }
         return sb.build()

@@ -225,6 +225,10 @@ class SettingsPanel(
         content.addView(compStatus, Ui.linLp().margins(ctx, t = 4))
         textField("Eigene Telefonnummern", prefs.ownPhoneNumbersText, "z. B. Büro, Firmenhandy – mit Komma getrennt", InputType.TYPE_CLASS_PHONE) { prefs.ownPhoneNumbersText = it }
         note("Diese Nummern (und die der Techniker aus COMP) zeigt „Kunde“ nie als Ansprechpartner an, auch wenn sie im Terminzusatz stehen.")
+        val callOpts = listOf(15, 30, 45, 60)
+        choice("„Kunde anrufen?“ vor der Ankunft", callOpts.map { "$it Min." }, callOpts.indexOf(prefs.callReminderMin).coerceAtLeast(1)) {
+            prefs.callReminderMin = callOpts[it]
+        }
 
         section("Warnungen & Ton")
         toggle("Sprachansagen (Ton)", !prefs.voiceMuted) { e.setMuted(!it) }

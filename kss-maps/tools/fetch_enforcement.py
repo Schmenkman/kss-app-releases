@@ -283,14 +283,29 @@ def fetch_enforcement(out_dir: str) -> bool:
     return False
 
 
+# Stand im Zwischenspeicher juenger als das (Stunden): direkt nehmen statt neu zu laden – die
+# Overpass-Server sind oft ueberlastet, ein Build dauerte dann bis zu 25 Minuten. Blitzer, Tankstellen
+# und Tempo-Abschnitte aendern sich nicht taeglich. 0 = immer neu laden.
+MAX_AGE_H = float(os.environ.get("KSSMAPS_SNAPSHOT_MAX_AGE_H", "0") or 0)
+
+
+def fresh(out_dir: str, name: str, what: str) -> bool:
+    src = os.path.join(CACHE, name) if CACHE else ""
+    if MAX_AGE_H <= 0 or not src or not os.path.isfile(src):
+        return False
+    if (time.time() - os.path.getmtime(src)) / 3600 > MAX_AGE_H:
+        return False
+    return restore(out_dir, name, what)
+
+
 def main() -> int:
     out_dir = sys.argv[1] if len(sys.argv) > 1 else "app/src/main/assets/enforcement"
     what = sys.argv[2] if len(sys.argv) > 2 else "alle"   # blitzer | tankstellen | tempo | alle
-    if what in ("blitzer", "alle"):
+    if what in ("blitzer", "alle") and not fresh(out_dir, "bayern.json", "Blitzer"):
         fetch_enforcement(out_dir)
-    if what in ("tankstellen", "alle"):
+    if what in ("tankstellen", "alle") and not fresh(out_dir, "tankstellen.json", "Tankstellen"):
         fetch_fuel(out_dir)
-    if what in ("tempo", "alle"):
+    if what in ("tempo", "alle") and not fresh(out_dir, "tempo.json", "Tempo"):
         fetch_tempo(out_dir)
     return 0
 

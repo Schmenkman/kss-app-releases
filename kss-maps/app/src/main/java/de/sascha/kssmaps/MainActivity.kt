@@ -922,15 +922,12 @@ class MainActivity : Activity(), NavEngine.Listener, PanelHost {
         }
         val data: Uri = i.data ?: return
         when (data.scheme) {
-            "geo" -> {
-                val (p, q) = Geocoding.parseGeoUri(data.toString())
-                engine.navigateTo(p, q)
-            }
-            "google.navigation" -> {
-                val ssp = data.schemeSpecificPart ?: return
-                val q = ssp.split('&').firstOrNull { it.startsWith("q=") }?.removePrefix("q=") ?: ssp
-                val c = Geocoding.parseCoordinates(q)
-                engine.navigateTo(c, if (c == null) q else null)
+            "geo", "google.navigation" -> {
+                val (p, q) = Geocoding.parseNavUri(data.toString())
+                if (p != null || !q.isNullOrBlank()) {
+                    closePanels()
+                    engine.navigateTo(p, q)
+                }
             }
         }
     }
