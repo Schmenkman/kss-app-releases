@@ -945,6 +945,7 @@ class NavEngine(
         val p = displayPosition ?: LatLon(loc.latitude, loc.longitude)
         val st = tr.update(p, loc.accuracy.toDouble(), sp, heading)
         state = st
+        gateRoute = route
         updateSpeedSign(route.speedLimitAt(st.along), p)
         if (!fixSynthetic) {
             lastRealAlong = st.along
@@ -1458,6 +1459,22 @@ class NavEngine(
 
     private var drCandidate: Location? = null
     private var gpsRejected = 0
+    private val gate = de.sascha.kssmaps.core.GpsGate()
+    /** Route, zu der [state] gehoert (nach einer Neuberechnung kurz noch die alte). */
+    private var gateRoute: Route? = null
+
+    /** Passt der Punkt zur Route (bzw. hat er sich als echte Abweichung bestaetigt)? */
+    private fun fitsRoute(loc: Location, along: Double, back: Double, ahead: Double): Boolean {
+        val r = activeRoute ?: return true
+        val ok = gate.accept(
+            r, LatLon(loc.latitude, loc.longitude), loc.accuracy.toDouble(),
+            if (loc.hasBearing() && loc.hasSpeed()) loc.bearing.toDouble() else null,
+            if (loc.hasSpeed()) loc.speed.toDouble() else speedKmh / 3.6,
+            along, back, ahead, SystemClock.elapsedRealtime(),
+        )
+        if (!ok) Log.i(TAG, "GPS_ABSEITS verworfen (Genauigkeit ${loc.accuracy.roundToInt()} m)")
+        return ok
+    }
 
     /**
      * Beim Navigieren nur plausible GPS-Punkte uebernehmen. Im Tunnel und an dessen Enden liefern
@@ -1468,7 +1485,13 @@ class NavEngine(
         if (mode != Mode.NAVIGATING) return true
         if (deadReckoning) {
             // Schaetzung endet erst mit zwei guten Punkten kurz nacheinander, die zueinander passen
+            // und zur Route in der Naehe der Schaetzung (oder sich als echte Abweichung bestaetigen)
             if (loc.accuracy > 40f) {
+                drCandidate = null
+                return false
+            }
+            val est = state?.along ?: lastRealAlong
+            if (!fitsRoute(loc, est, 600.0, 1_500.0)) {
                 drCandidate = null
                 return false
             }
@@ -1490,6 +1513,13 @@ class NavEngine(
             }
         }
         gpsRejected = 0
+        // Waren wir eben noch auf der Route: Punkte abseits davon oder in Gegenrichtung (typisch im
+        // Tunnel) erst glauben, wenn sie sich ueber ~12 s bestaetigen – bis dahin weiter auf der Route
+        val st = state
+        if (st != null && st.onRoute && !arrived && gateRoute === activeRoute) {
+            val ahead = maxOf(400.0, speedKmh / 3.6 * 20.0 + 200.0)
+            if (!fitsRoute(loc, st.along, 120.0, ahead)) return false
+        } else gate.reset()
         return true
     }
 

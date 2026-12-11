@@ -1,6 +1,7 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "notes": [
+    "Tunnel: der Standort springt nicht mehr weg und dreht sich nicht mehr in die Gegenrichtung – GPS-Punkte, die beim Navigieren neben der Route liegen oder in die falsche Richtung zeigen (im Tunnel typisch), gelten als „kein GPS“; der Pfeil fährt auf der Route weiter. Verlässt man die Route wirklich, wird nach gut 10 Sekunden neu berechnet",
     "Neue Hausnummern (Neubauten, Baustellen): die Adresssuche fragt zusätzlich TomTom – das kennt neue Adressen meist lange vor OpenStreetMap. Gibt es die Nummer dort noch nicht als Gebäude, wird ihre Lage aus dem Hausnummernbereich der Straße geschätzt. Gilt für die Suche, Android Auto und Termine aus COMP",
     "Nur noch eine Stimme: die Android-Stimme springt nicht mehr ein, wenn die eingebaute Stimme rechnet – es spricht immer die gewählte (beim App-Start wartet die Ansage kurz, bis sie bereit ist)",
     "Ansagen deutlich lauter und klarer neben Musik (Spotify, Radio): leise Stellen werden angehoben, die Musik wird schon kurz vor der Ansage leiser",
@@ -33,5 +34,5 @@
     "Android Auto: „Termine“ und „Kunde“ in der Leiste; die letzten Ziele sind jetzt unter „Mehr“ und in der Suche",
     "Neu: Startpunkt direkt in der Suche – oben „Von … ändern ›“ antippen, dann das Ziel"
   ],
-  "apkUrl": "https://github.com/Schmenkman/kss-app-releases/releases/download/kssmaps-v1.4.5/kss-maps.apk"
+  "apkUrl": "https://github.com/Schmenkman/kss-app-releases/releases/download/kssmaps-v1.4.6/kss-maps.apk"
 }
