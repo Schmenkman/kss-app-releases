@@ -64,11 +64,11 @@ class Services(private val ctx: Context, private val prefs: Prefs) {
         var osm: List<Place> = emptyList()
         var osmFailed: Exception? = null
         // Zusaetzlich nur im Umkreis suchen: Geschaefte/Ketten ("McDonald's") sonst teils im Ausland
-        val nearby = if (bias != null) async {
+        val nearby: kotlinx.coroutines.Deferred<List<Place>>? = if (bias != null) async {
             try {
                 Geocoding.parsePhoton(Http.get(Geocoding.photonNearbyUrl(q, bias), 10_000))
             } catch (e: Exception) {
-                emptyList()
+                emptyList<Place>()
             }
         } else null
         try {
