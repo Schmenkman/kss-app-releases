@@ -49,7 +49,19 @@ object Comp {
     fun userId(html: String): String? = Regex("\"userId\"\\s*:\\s*\"?(\\d+)").find(html)?.groupValues?.get(1)
 
     /** Landet eine Anfrage auf der Anmeldung, ist die Sitzung abgelaufen. */
-    fun isLoginPage(url: String): Boolean = url.contains("/login")
+    fun isLoginPage(url: String): Boolean =
+        url.contains("/login") || url.contains("betterlogin.") || url.contains("openid-connect") || url.contains("login-actions")
+
+    /**
+     * Seit Dez. 2026 meldet COMP ueber Keycloak an (betterlogin.compfour.com, OIDC + PKCE). Die
+     * Anmeldeseite ist eine JS-App; das Formularziel steht im Seitencode als kcContext.url.loginAction.
+     * Null, wenn die Seite keine Keycloak-Anmeldung ist.
+     */
+    fun keycloakAction(html: String): String? {
+        if (!html.contains("kcContext")) return null
+        val raw = Regex("\"loginAction\"\\s*:\\s*\"([^\"]+)\"").find(html)?.groupValues?.get(1) ?: return null
+        return raw.replace("\\/", "/").replace("&amp;", "&")
+    }
 
     /** Techniker der Schicht (GET /rest/internal/scheduling/technicians). */
     fun technicians(json: String): List<Technician> {

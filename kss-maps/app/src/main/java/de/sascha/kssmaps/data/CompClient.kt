@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Anmeldung bei COMP4/betterbits und die zwei Leseabfragen (Techniker, Termine des Tages) –
- * genau wie der Client der KSS-Dispo-App. Eigener Cookie-Speicher je Zugang, Umleitungen werden
+ * genau wie der Client der KSS-Dispo-App. Eigener Cookie-Speicher je Zugang und Server, Umleitungen werden
  * selbst verfolgt (damit kein Sitzungs-Cookie verloren geht). Laeuft die Sitzung ab (401/403
  * oder Umleitung auf /login), wird neu angemeldet und die Abfrage einmal wiederholt.
  *
@@ -27,7 +27,8 @@ class CompClient(val username: String, private val password: String, private val
 
     private class Response(val code: Int, val url: String, val body: String)
 
-    private val cookies = LinkedHashMap<String, String>()
+    /** Cookies je Server (COMP und die Keycloak-Anmeldung betterlogin.compfour.com getrennt). */
+    private val cookies = LinkedHashMap<String, LinkedHashMap<String, String>>()
     /** COMP-Benutzer-ID (Header "userId" fuer alle REST-Aufrufe), nach der Anmeldung gesetzt. */
     var userId: String? = null
         private set
@@ -42,17 +43,32 @@ class CompClient(val username: String, private val password: String, private val
     fun login() {
         cookies.clear()
         userId = null
-        val loginUrl = "$base/${Comp.LOCALE}/login"
-        val page = exchange("GET", loginUrl, accept = HTML)
-        if (page.code !in 200..299) throw CompError("COMP nicht erreichbar (Fehler ${page.code})")
-        val form = Comp.loginForm(page.body) ?: throw CompError("Die Anmeldeseite von COMP hat sich geändert")
-        val action = URL(URL(page.url), form.action.ifBlank { page.url }).toString()
-        val fields = LinkedHashMap(form.hidden)
-        fields["usernameField"] = username
-        fields["passwordField"] = password
-        val body = fields.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
-        val post = exchange("POST", action, body, "application/x-www-form-urlencoded", mapOf("Referer" to loginUrl), accept = HTML)
-        if (post.code >= 500) throw CompError("COMP antwortet mit Fehler ${post.code}")
+        // Startseite aufrufen: COMP leitet auf die Keycloak-Anmeldung um (seit Dez. 2026),
+        // aeltere Installationen noch auf das eigene Formular /login.
+        val start = exchange("GET", "$base/${Comp.LOCALE}/home", accept = HTML)
+        if (start.code !in 200..299) throw CompError("COMP nicht erreichbar (Fehler ${start.code})")
+        val kcAction = Comp.keycloakAction(start.body)
+        if (kcAction != null) {
+            val action = URL(URL(start.url), kcAction).toString()
+            val body = "username=${enc(username)}&password=${enc(password)}&credentialId="
+            val post = exchange("POST", action, body, "application/x-www-form-urlencoded", mapOf("Referer" to start.url), accept = HTML)
+            if (post.code >= 500) throw CompError("COMP-Anmeldung antwortet mit Fehler ${post.code}")
+            if (Comp.isLoginPage(post.url)) {
+                throw CompError("Anmeldung bei COMP fehlgeschlagen – Benutzer oder Passwort prüfen", badLogin = true)
+            }
+        } else {
+            val loginUrl = "$base/${Comp.LOCALE}/login"
+            val page = exchange("GET", loginUrl, accept = HTML)
+            if (page.code !in 200..299) throw CompError("COMP nicht erreichbar (Fehler ${page.code})")
+            val form = Comp.loginForm(page.body) ?: throw CompError("Die Anmeldeseite von COMP hat sich geändert")
+            val action = URL(URL(page.url), form.action.ifBlank { page.url }).toString()
+            val fields = LinkedHashMap(form.hidden)
+            fields["usernameField"] = username
+            fields["passwordField"] = password
+            val body = fields.entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
+            val post = exchange("POST", action, body, "application/x-www-form-urlencoded", mapOf("Referer" to loginUrl), accept = HTML)
+            if (post.code >= 500) throw CompError("COMP antwortet mit Fehler ${post.code}")
+        }
         // Erfolg: die Startseite leitet nicht mehr auf die Anmeldung um
         val home = exchange("GET", "$base/${Comp.LOCALE}/home", accept = HTML)
         if (Comp.isLoginPage(home.url) || home.code == 401 || home.code == 403) {
@@ -145,7 +161,8 @@ class CompClient(val username: String, private val password: String, private val
                 c.setRequestProperty("User-Agent", USER_AGENT)
                 c.setRequestProperty("Accept", accept)
                 c.setRequestProperty("Accept-Language", "de-DE,de;q=0.9")
-                if (cookies.isNotEmpty()) c.setRequestProperty("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+                val jar = cookies.getOrPut(c.url.host) { LinkedHashMap() }
+                if (jar.isNotEmpty()) c.setRequestProperty("Cookie", jar.entries.joinToString("; ") { "${it.key}=${it.value}" })
                 for ((k, v) in headers) c.setRequestProperty(k, v)
                 if (b != null) {
                     c.doOutput = true
@@ -153,7 +170,7 @@ class CompClient(val username: String, private val password: String, private val
                     c.outputStream.use { it.write(b.toByteArray(Charsets.UTF_8)) }
                 }
                 val code = c.responseCode
-                storeCookies(c)
+                storeCookies(c, jar)
                 if (code in 300..399) {
                     val loc = c.getHeaderField("Location") ?: return Response(code, u, "")
                     u = URL(URL(u), loc).toString()
@@ -178,7 +195,7 @@ class CompClient(val username: String, private val password: String, private val
         throw CompError("COMP leitet endlos um")
     }
 
-    private fun storeCookies(c: HttpURLConnection) {
+    private fun storeCookies(c: HttpURLConnection, jar: MutableMap<String, String>) {
         for ((k, values) in c.headerFields) {
             if (k == null || !k.equals("Set-Cookie", ignoreCase = true)) continue
             for (v in values) {
@@ -187,7 +204,7 @@ class CompClient(val username: String, private val password: String, private val
                 if (name.isEmpty() || !pair.contains('=')) continue
                 val value = pair.substringAfter('=').trim()
                 val expired = Regex("max-age\\s*=\\s*0\\b", RegexOption.IGNORE_CASE).containsMatchIn(v)
-                if (value.isEmpty() || expired) cookies.remove(name) else cookies[name] = value
+                if (value.isEmpty() || expired) jar.remove(name) else jar[name] = value
             }
         }
     }

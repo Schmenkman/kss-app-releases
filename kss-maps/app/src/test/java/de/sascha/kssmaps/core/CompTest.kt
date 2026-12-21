@@ -1,6 +1,7 @@
 package de.sascha.kssmaps.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +32,19 @@ class CompTest {
         assertEquals("77", Comp.userId("""{"userId": "77"}"""))
         assertNull(Comp.userId("<html></html>"))
         assertTrue(Comp.isLoginPage("https://example.invalid/de/login?x"))
+    }
+
+    @Test
+    fun keycloakLoginAction() {
+        val html = """<script>const kcContext = { "url": { "loginAction": "https:\/\/login.example.invalid\/realms\/x\/login-actions\/authenticate?session_code=abc&amp;execution=e1&amp;client_id=comp4" } };</script>"""
+        assertEquals(
+            "https://login.example.invalid/realms/x/login-actions/authenticate?session_code=abc&execution=e1&client_id=comp4",
+            Comp.keycloakAction(html),
+        )
+        assertNull(Comp.keycloakAction("<html><form id=\"form\"></form></html>"))
+        assertTrue(Comp.isLoginPage("https://betterlogin.example.invalid/realms/x/protocol/openid-connect/auth?client_id=comp4"))
+        assertTrue(Comp.isLoginPage("https://login.example.invalid/realms/x/login-actions/authenticate?x"))
+        assertFalse(Comp.isLoginPage("https://example.invalid/de/home/123"))
     }
 
     @Test
