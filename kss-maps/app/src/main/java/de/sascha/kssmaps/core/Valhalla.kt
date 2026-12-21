@@ -65,7 +65,7 @@ object Valhalla {
         o.put("units", "kilometers")
         o.put(
             "filters", JSONObject()
-                .put("attributes", JSONArray(listOf("edge.speed_limit", "edge.begin_shape_index", "edge.end_shape_index", "edge.names", "edge.road_class", "shape")))
+                .put("attributes", JSONArray(listOf("edge.speed_limit", "edge.begin_shape_index", "edge.end_shape_index", "edge.names", "edge.road_class", "edge.tunnel", "shape")))
                 .put("action", "include")
         )
         return o.toString()
@@ -293,7 +293,13 @@ object Valhalla {
     }
 
     /** Ergebnis von trace_attributes: Tempolimits als Bereiche entlang der uebergebenen Strecke. */
-    data class TraceResult(val limits: List<SpeedLimitRange>, val lastNames: List<String>, val lastRoadClass: String?)
+    data class TraceResult(
+        val limits: List<SpeedLimitRange>,
+        val lastNames: List<String>,
+        val lastRoadClass: String?,
+        /** Tunnel als Bereiche (von, bis) entlang der Strecke. */
+        val tunnels: List<Pair<Double, Double>> = emptyList(),
+    )
 
     fun parseTraceAttributes(json: String, offsetAlong: Double): TraceResult {
         val root = JSONObject(json)
@@ -301,6 +307,7 @@ object Valhalla {
         val edges = root.optJSONArray("edges") ?: return TraceResult(emptyList(), emptyList(), null)
         val poly = shapeStr?.let { Polyline(Geo.decodePolyline(it, 6)) }
         val out = ArrayList<SpeedLimitRange>()
+        val tunnels = ArrayList<Pair<Double, Double>>()
         var lastNames: List<String> = emptyList()
         var lastClass: String? = null
         for (i in 0 until edges.length()) {
@@ -317,12 +324,16 @@ object Valhalla {
             if (poly == null || b < 0 || en < 0 || b >= poly.size || en >= poly.size) continue
             val from = offsetAlong + poly.cum[b]
             val to = offsetAlong + poly.cum[en]
+            if (e.optBoolean("tunnel", false)) {
+                val lt = tunnels.lastOrNull()
+                if (lt != null && from - lt.second < 30.0) tunnels[tunnels.size - 1] = lt.first to to else tunnels.add(from to to)
+            }
             // Benachbarte Kanten mit gleichem Limit zusammenfassen.
             val last = out.lastOrNull()
             if (last != null && last.kmh == kmh && from - last.to < 5.0) out[out.size - 1] = last.copy(to = to)
             else out.add(SpeedLimitRange(from, to, kmh))
         }
-        return TraceResult(out, lastNames, lastClass)
+        return TraceResult(out, lastNames, lastClass, tunnels)
     }
 
     data class LocatedEdge(

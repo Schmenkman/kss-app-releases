@@ -1,6 +1,7 @@
 {
   "version": "1.4.9",
   "notes": [
+    "Tunnel: die App kennt jetzt die Tunnel auf der Route (aus OpenStreetMap). Im Tunnel nimmt sie gar kein GPS mehr – die Position läuft mit dem Tempo auf der Route weiter, auch bei Stau im Tunnel – und übernimmt das GPS erst wieder, wenn zwei gute Punkte hinter dem Tunnelende liegen. Kein Springen und kein Wechsel auf die Gegenfahrbahn mehr; die Fahrtrichtung kommt nur noch aus genauen Punkten",
     "COMP-Termine wieder abrufbar: COMP meldet jetzt über die neue Anmeldeseite (betterlogin.compfour.com) an – KSS-Maps nutzt sie automatisch, Benutzer und Passwort bleiben gleich",
     "Suche ab dem eigenen Standort: Geschäfte und Ketten („McDonald’s“, „Aral“) und Adressen ohne Ort zeigen zuerst die Treffer in der Nähe, nächster zuerst – nicht mehr irgendwo im Ausland. Mit Ort oder Postleitzahl im Suchtext gilt dieser",
     "Spracheingabe während der Fahrt: „Navigiere zu …“ (Handy-Mikrofon oder „Ok Google“ in Android Auto) übernimmt das neue Ziel und fährt gleich los – bisher wurde es während einer laufenden Navigation ignoriert",

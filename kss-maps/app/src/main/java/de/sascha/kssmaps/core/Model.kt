@@ -145,7 +145,13 @@ class Route(
     /** Alle auf der Route liegenden Meldungen (Blitzer, Stau, Baustellen …), nach along sortiert. */
     var hazards: List<RouteHazard> = providerHazards
     var speedLimits: List<SpeedLimitRange> = emptyList()
+    /** Tunnel entlang der Route (von, bis in m) – dort gilt GPS nicht, die Position wird geschaetzt. */
+    var tunnels: List<Pair<Double, Double>> = emptyList()
     var label: String = ""
+
+    /** Liegt along in einem Tunnel (mit Vorlauf davor und Nachlauf danach)? */
+    fun inTunnel(along: Double, before: Double = 150.0, after: Double = 60.0): Boolean =
+        tunnels.any { along >= it.first - before && along <= it.second + after }
     /** Zusaetzliche Stauzeit, die NICHT in timeProfile steckt (Valhalla + Autobahn-API). */
     var extraDelays: List<Pair<Double, Double>> = emptyList()
 

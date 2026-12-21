@@ -441,7 +441,9 @@ class NavEngine(
         speedKmh = sp.coerceIn(0.0, 85.0) * 3.6
         // Fahrtrichtung: vom GPS, ausser sie passt nicht zur tatsaechlichen Bewegung (manche Geraete
         // und der Emulator melden z. B. immer Norden) – dann die Richtung zwischen den Punkten.
-        val moveBearing = if (prev != null && prev.distanceTo(loc) > 8) prev.bearingTo(loc).toDouble().let { (it + 360) % 360 } else null
+        val moveBearing = if (prev != null && prev.distanceTo(loc) > maxOf(8f, 2f * maxOf(loc.accuracy, prev.accuracy)) && loc.accuracy <= 25f && prev.accuracy <= 25f) {
+            prev.bearingTo(loc).toDouble().let { (it + 360) % 360 }
+        } else null
         if (standing) {
             // keine Richtungsaenderung im Stand
         } else if (loc.hasBearing() && sp > 1.5 && (moveBearing == null || Geo.angleDiff(loc.bearing.toDouble(), moveBearing) < 90.0)) heading = loc.bearing.toDouble()
@@ -974,7 +976,9 @@ class NavEngine(
         val tr = tracker ?: return
         // Im Stand den festen Punkt nehmen: sonst "kriecht" die Position an der Ampel vorwaerts
         val p = displayPosition ?: LatLon(loc.latitude, loc.longitude)
-        val st = tr.update(p, loc.accuracy.toDouble(), sp, heading)
+        val gapS = if (fixSynthetic) 0.0 else ((SystemClock.elapsedRealtime() - lastRealFixT) / 1000.0).coerceIn(0.0, 600.0)
+        if (!fixSynthetic) lastRealFixT = SystemClock.elapsedRealtime()
+        val st = tr.update(p, loc.accuracy.toDouble(), sp, heading, extraAheadM = 45.0 * gapS)
         state = st
         gateRoute = route
         updateSpeedSign(route.speedLimitAt(st.along), p)
@@ -1122,8 +1126,10 @@ class NavEngine(
         speedLimitCoveredTo = start + len
         speedLimitJob = scope.launch {
             try {
-                val lim = services.speedLimits(r, start, len)
-                r.speedLimits = (r.speedLimits.filter { it.to < start } + lim).sortedBy { it.from }
+                val res = services.speedLimits(r, start, len)
+                r.speedLimits = (r.speedLimits.filter { it.to < start } + res.limits).sortedBy { it.from }
+                r.tunnels = (r.tunnels.filter { it.second < start } + res.tunnels).sortedBy { it.first }
+                if (res.tunnels.isNotEmpty()) Log.i(TAG, "TUNNEL ${res.tunnels.joinToString { "${it.first.roundToInt()}–${it.second.roundToInt()}" }}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1480,7 +1486,8 @@ class NavEngine(
         val gap = now - lastGpsFix
         if (!deadReckoning) {
             // erst nach 2,5 s ohne GPS und nur bei Fahrt (ab ca. 15 km/h)
-            if (gap < 2_500 || speedKmh < 15.0 || now - lastRealAlongT > 6_000) return
+            val minKmh = if (r.inTunnel(lastRealAlong)) 3.0 else 15.0
+            if (gap < 2_500 || speedKmh < minKmh || now - lastRealAlongT > 6_000) return
             deadReckoning = true
             drBaseAlong = lastRealAlong
             drBaseT = lastRealAlongT
@@ -1509,7 +1516,10 @@ class NavEngine(
     }
 
     private var drCandidate: Location? = null
+    /** Zeitpunkt des letzten echten (nicht geschaetzten) Punkts beim Navigieren. */
+    private var lastRealFixT = 0L
     private var gpsRejected = 0
+    private var lastTunnelLog = 0L
     private val gate = de.sascha.kssmaps.core.GpsGate()
     /** Route, zu der [state] gehoert (nach einer Neuberechnung kurz noch die alte). */
     private var gateRoute: Route? = null
@@ -1534,6 +1544,29 @@ class NavEngine(
      */
     private fun gpsUsable(loc: Location): Boolean {
         if (mode != Mode.NAVIGATING) return true
+        val r = activeRoute
+        val stNow = state
+        if (r != null && stNow != null && gateRoute === r && !arrived) {
+            val tunnel = r.tunnels.firstOrNull { stNow.along >= it.first - 150.0 && stNow.along <= it.second + 60.0 }
+            if (tunnel != null && SystemClock.elapsedRealtime() - lastGpsFix < 5 * 60_000L) {
+                // Im Tunnel (laut Karte): auch "genaue" Punkte liegen hier oft weit daneben oder auf der
+                // Gegenfahrbahn – die Position laeuft auf der Route weiter. Erst zwei gute Punkte
+                // hintereinander hinter dem Tunnelende beenden das.
+                val beyond = loc.accuracy <= 20f && r.geometry.projectAllNear(LatLon(loc.latitude, loc.longitude), 35.0)
+                    .any { it.along >= tunnel.second - 20.0 && it.along <= tunnel.second + 3_000.0 }
+                if (!beyond) {
+                    drCandidate = null
+                    if (SystemClock.elapsedRealtime() - lastTunnelLog > 10_000) {
+                        lastTunnelLog = SystemClock.elapsedRealtime()
+                        Log.i(TAG, "GPS_TUNNEL verworfen (Tunnel ${tunnel.first.roundToInt()}–${tunnel.second.roundToInt()}, geschaetzt ${stNow.along.roundToInt()})")
+                    }
+                    return false
+                }
+                val c = drCandidate
+                drCandidate = loc
+                return c != null && loc.elapsedRealtimeNanos - c.elapsedRealtimeNanos in 0..4_000_000_000L && c.distanceTo(loc) < 150f
+            }
+        }
         if (deadReckoning) {
             // Schaetzung endet erst mit zwei guten Punkten kurz nacheinander, die zueinander passen
             // und zur Route in der Naehe der Schaetzung (oder sich als echte Abweichung bestaetigen)
@@ -1568,7 +1601,9 @@ class NavEngine(
         // Tunnel) erst glauben, wenn sie sich ueber ~12 s bestaetigen – bis dahin weiter auf der Route
         val st = state
         if (st != null && st.onRoute && !arrived && gateRoute === activeRoute) {
-            val ahead = maxOf(400.0, speedKmh / 3.6 * 20.0 + 200.0)
+            // nach einer GPS-Pause (Stau im Tunnel ohne Schaetzung) darf der Punkt weiter voraus liegen
+            val gapS = ((SystemClock.elapsedRealtime() - lastGpsFix) / 1000.0).coerceIn(0.0, 600.0)
+            val ahead = maxOf(400.0, speedKmh / 3.6 * 20.0 + 200.0, 45.0 * gapS)
             if (!fitsRoute(loc, st.along, 120.0, ahead)) return false
         } else gate.reset()
         return true

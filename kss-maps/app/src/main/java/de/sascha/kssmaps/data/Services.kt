@@ -381,14 +381,14 @@ class Services(private val ctx: Context, private val prefs: Prefs) {
     // Tempolimits (Valhalla trace_attributes)
     // ---------------------------------------------------------------------------------------
 
-    suspend fun speedLimits(route: Route, from: Double, length: Double): List<SpeedLimitRange> = withContext(Dispatchers.IO) {
+    suspend fun speedLimits(route: Route, from: Double, length: Double): Valhalla.TraceResult = withContext(Dispatchers.IO) {
         val slice = route.geometry.slice(from, from + length)
-        if (slice.size < 2) return@withContext emptyList()
+        if (slice.size < 2) return@withContext Valhalla.TraceResult(emptyList(), emptyList(), null)
         val body = Http.post(
             "${Valhalla.BASE}/trace_attributes",
             Valhalla.traceAttributesRequest(slice, route.source == RouteSource.VALHALLA), timeoutMs = 30_000
         )
-        Valhalla.parseTraceAttributes(body, from).limits
+        Valhalla.parseTraceAttributes(body, from)
     }
 
     /** Freie Fahrt: letzte GPS-Punkte auf die Strasse legen -> Tempolimit + Strassenname. */

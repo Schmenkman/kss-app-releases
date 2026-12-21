@@ -36,14 +36,15 @@ class RouteTracker(val route: Route, startAlong: Double = 0.0) {
     private var offCount = 0
     private var wrongCount = 0
 
-    fun update(p: LatLon, accuracyM: Double, speedMps: Double, headingDeg: Double?): State {
+    /** extraAheadM: nach laengerer GPS-Pause (Tunnel, Stau im Tunnel) darf der Punkt so weit voraus liegen. */
+    fun update(p: LatLon, accuracyM: Double, speedMps: Double, headingDeg: Double?, extraAheadM: Double = 0.0): State {
         val g = route.geometry
         val tol = max(35.0, min(accuracyM * 1.5, 80.0))
         val proj: Projection? = if (!initialized) {
             // Eine neue Route beginnt am eigenen Standort: bei Schleifen den ersten Durchgang nehmen
             g.projectAllNear(p, 60.0).minByOrNull { it.along } ?: g.projectNear(p, 300.0) ?: g.project(p)
         } else {
-            val ahead = along + max(350.0, speedMps * 15.0 + 200.0)
+            val ahead = along + max(max(350.0, speedMps * 15.0 + 200.0), extraAheadM)
             // Faehrt die Route eine Schleife (z. B. um den Block zum Ziel), liegt ein spaeterer Teil
             // oft genauso nah wie der aktuelle. Unter den nahen Treffern den nehmen, der zur
             // erwarteten Lage passt – sonst springt die Position (und die Ansage) vor.
